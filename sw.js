@@ -1,5 +1,5 @@
 // Funciona sem rede: guarda a app e os mosaicos do mapa já vistos.
-const V = 'zonas-uas-v2';
+const V = 'zonas-uas-v3';
 const APP = ['./', 'index.html', 'core.js', 'manifest.json', 'icon-192.png', 'icon-180.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
@@ -11,7 +11,7 @@ self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks =>
 
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.hostname.includes('nominatim')) return;
+  if (e.request.method !== 'GET' || /nominatim|open-meteo|swpc\.noaa/.test(u.hostname)) return;
   const mosaico = /tile\.openstreetmap\.org|arcgisonline\.com/.test(u.hostname);
   if (mosaico) {
     e.respondWith(caches.open('mosaicos').then(async c => {
