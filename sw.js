@@ -1,5 +1,5 @@
 // Funciona sem rede: guarda a app e os mosaicos do mapa já vistos.
-const V = 'zonas-uas-v1';
+const V = 'zonas-uas-v2';
 const APP = ['./', 'index.html', 'core.js', 'manifest.json', 'icon-192.png', 'icon-180.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];

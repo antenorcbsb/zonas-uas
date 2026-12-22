@@ -101,12 +101,24 @@
     return String(v);
   }
 
+  // "PT-texto. EN-text." -> só a parte em português
+  function soPT(m) {
+    const k = m.search(/\bEN\s*-/);
+    return (k > 0 ? m.slice(0, k) : m).replace(/^\s*PT\s*-\s*/, '').trim();
+  }
+  function telefone(t) {
+    const d = t.replace(/[^\d+]/g, '');
+    if (/^351\d{9}$/.test(d)) return '+351 ' + d.slice(3, 6) + ' ' + d.slice(6, 9) + ' ' + d.slice(9);
+    if (/^\d{9}$/.test(d)) return d.slice(0, 3) + ' ' + d.slice(3, 6) + ' ' + d.slice(6);
+    return t;
+  }
+
   function autoridades(a) {
     if (!a) return [];
     if (!Array.isArray(a)) a = [a];
     return a.map(x => ({
       nome: txt(x.name), servico: txt(x.service), email: txt(x.email), contacto: txt(x.contactName),
-      site: txt(x.siteURL || x.siteUrl), tel: txt(x.phone), finalidade: txt(x.purpose),
+      site: txt(x.siteURL || x.siteUrl), tel: telefone(txt(x.phone)), finalidade: txt(x.purpose),
       antecedencia: txt(x.intervalBefore)
     })).filter(x => x.nome || x.email || x.tel || x.site);
   }
@@ -115,7 +127,8 @@
     if (!a) return '';
     if (!Array.isArray(a)) a = [a];
     const p = a.map(x => {
-      if (x.permanent === 'YES' || x.permanent === true) return 'Permanente';
+      const fim = x.endDateTime ? ' (até ' + String(x.endDateTime).slice(0, 10).split('-').reverse().join('/') + ')' : '';
+      if (x.permanent === 'YES' || x.permanent === true) return 'Permanente' + fim;
       const s = [];
       if (x.startDateTime) s.push('de ' + x.startDateTime);
       if (x.endDateTime) s.push('até ' + x.endDateTime);
@@ -127,7 +140,7 @@
 
   // Lê qualquer um dos formatos e devolve lista de zonas normalizadas.
   function lerZonas(json) {
-    if (typeof json === 'string') json = JSON.parse(json);
+    if (typeof json === 'string') json = JSON.parse(json.replace(/^\uFEFF/, ''));
     let feats = [];
     if (Array.isArray(json)) feats = json;
     else if (Array.isArray(json.features)) feats = json.features;
@@ -157,7 +170,7 @@
         condicoes: txt(p.restrictionConditions),
         motivo: (Array.isArray(p.reason) ? p.reason : [p.reason]).map(r => MOTIVOS[String(txt(r)).toUpperCase()] || txt(r)).filter(Boolean).join(', '),
         outroMotivo: txt(p.otherReasonInfo),
-        mensagem: txt(p.message),
+        mensagem: soPT(txt(p.message)),
         isencao: txt(p.regulationExemption),
         uspace: txt(p.uSpaceClass),
         aplic: aplicabilidade(p.applicability || p.limitedApplicability),
