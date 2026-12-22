@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zonas UAS</title>
+<meta name="description" content="Mapa pessoal das zonas geográficas UAS de Portugal (dados ED-269 da ANAC), com verificação da posição por GPS.">
+<meta name="theme-color" content="#0b2a4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Zonas UAS">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#0f1720,#e8edf3);--mute:light-dark(#5b6b7d,#9aa8b7);--bar:#0b2a4a;--acc:#ffb400;--line:light-dark(#dfe5ec,#263040);--card:light-dark(#f4f7fa,#161c25)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow:hidden}
+button,input{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:fixed;inset:0 0 auto 0;z-index:1000;background:var(--bar);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px) 8px calc(env(safe-area-inset-left) + 10px);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header h1{font-size:20px;font-weight:800;margin:0 6px 0 2px;letter-spacing:-.01em}
+#q{flex:1 1 180px;height:44px;border-radius:10px;border:0;padding:0 12px;font-size:16px;background:#fff;color:#0f1720}
+.hb{height:44px;min-width:44px;padding:0 12px;border-radius:10px;border:0;background:rgba(255,255,255,.14);color:#fff;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.hb svg{width:20px;height:20px}
+.hb.pri{background:var(--acc);color:#0b2a4a}
+#estado{flex-basis:100%;font-size:13px;color:#c9d6e3;margin:0 2px}
+#map{position:fixed;inset:0;z-index:1}
+#sug{position:fixed;z-index:1100;left:10px;right:10px;max-width:520px;background:var(--bg);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.3);overflow:hidden;display:none}
+#sug button{display:block;width:100%;text-align:left;padding:12px 14px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font-size:15px}
+</style>
+<header id="topo">
+  <h1>Zonas UAS</h1>
+  <input id="q" type="search" placeholder="Procurar local…" autocomplete="off" enterkeyhint="search" aria-label="Procurar local">
+  <button class="hb pri" id="bGps" aria-label="Verificar a minha posição">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Aqui
+  </button>
+  <button class="hb" id="bCam" aria-label="Filtros e dados">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg>
+  </button>
+  <div id="estado">A carregar…</div>
+</header>
+<div id="map" role="application" aria-label="Mapa das zonas"></div>
+<div id="sug" role="listbox"></div>
+
+<style>
+#painel{position:fixed;z-index:1050;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:var(--bg);border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.25);padding:6px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);transform:translateY(105%);transition:transform .25s ease}
+#painel.on{transform:none}
+@media(min-width:900px){#painel{left:auto;right:16px;bottom:16px;width:420px;border-radius:18px;max-height:calc(100vh - 140px)}}
+.puxa{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;background:var(--bg);padding:8px 0}
+.puxa h2{margin:0;font-size:18px}
+.x{width:44px;height:44px;border-radius:50%;border:0;background:var(--card);color:var(--ink);font-size:22px;line-height:1}
+.veredito{border-radius:14px;padding:14px 16px;color:#fff;margin:4px 0 12px}
+.veredito b{display:block;font-size:22px;font-weight:800;line-height:1.15}
+.veredito span{font-size:14px;opacity:.95}
+.coord{font-size:13px;color:var(--mute);margin:0 0 10px}
+.zona{background:var(--card);border-radius:12px;padding:12px 14px;margin:0 0 10px;border-left:6px solid var(--c)}
+.zona h3{margin:0 0 2px;font-size:16px;line-height:1.25}
+.etq{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--c);border-radius:6px;padding:1px 7px;margin:2px 0 6px}
+.zona dl{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:2px 8px;margin:6px 0 0;font-size:14px}
+.zona dt{color:var(--mute)}
+.zona dd{margin:0;overflow-wrap:anywhere}
+.zona a{color:inherit}
+.aut{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:14px}
+.aut a{display:inline-flex;align-items:center;min-height:36px;margin-right:12px;font-weight:600}
+.aviso{font-size:12.5px;color:var(--mute);margin:12px 0 0}
+</style>
+<section id="painel" aria-live="polite">
+  <div class="puxa"><h2 id="pTit">Neste ponto</h2><button class="x" id="pFecha" aria-label="Fechar">×</button></div>
+  <div id="pCorpo"></div>
+  <p class="aviso">Só para informação. Confirme sempre no portal da ANAC e nos NOTAM antes de voar.</p>
+</section>
+
+<style>
+#cam{position:fixed;inset:0;z-index:1200;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
+#cam.on{display:flex}
+#cam .cx{background:var(--bg);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:6px 18px calc(env(safe-area-inset-bottom) + 18px);max-height:88vh;overflow:auto}
+@media(min-width:600px){#cam{align-items:center}#cam .cx{border-radius:18px}}
+#cam h3{font-size:15px;margin:16px 0 6px}
+.filtro{display:flex;align-items:center;gap:12px;min-height:44px;font-size:16px}
+.filtro input{width:22px;height:22px;accent-color:var(--bar)}
+.sw{width:18px;height:18px;border-radius:5px;background:var(--c);flex:none}
+.filtro small{margin-left:auto;color:var(--mute)}
+.bt{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;border-radius:12px;border:0;background:var(--bar);color:#fff;font-weight:600;margin:8px 0}
+.bt.sec{background:var(--card);color:var(--ink)}
+#info{font-size:14px;color:var(--mute);margin:4px 0}
+#cam ol{padding-left:20px;font-size:14px;margin:4px 0}
+#cam ol a{color:inherit;font-weight:600}
+</style>
+<div id="cam" role="dialog" aria-modal="true" aria-labelledby="camTit">
+  <div class="cx">
+    <div class="puxa"><h2 id="camTit">Camadas e dados</h2><button class="x" id="camFecha" aria-label="Fechar">×</button></div>
+    <h3>Mostrar no mapa</h3>
+    <div id="filtros"></div>
+    <label class="filtro"><input type="checkbox" id="fSat"> Imagem de satélite</label>
+    <h3>Dados das zonas</h3>
+    <p id="info">Sem dados carregados.</p>
+    <button class="bt" id="bImp">Importar ficheiro ED-269 (.json)</button>
+    <input type="file" id="ficheiro" accept=".json,.geojson,application/json" hidden>
+    <button class="bt sec" id="bLimpa">Apagar dados importados</button>
+    <h3>Como atualizar</h3>
+    <ol>
+      <li>Abra o mapa das zonas geográficas da ANAC (<a href="https://dnt.anac.pt/mapa.html" target="_blank" rel="noopener">dnt.anac.pt</a> ou <a href="https://uas.anac.pt/registry/explore" target="_blank" rel="noopener">uas.anac.pt</a>).</li>
+      <li>Descarregue o ficheiro do formato digital comum (ED-269 JSON).</li>
+      <li>Aqui, toque em «Importar» e escolha o ficheiro (no iPhone fica em Ficheiros › Transferências).</li>
+    </ol>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="core.js"></script>
+<script>
+{
+const C = ZonasCore, $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ORDEM = ['PROHIBITED','REQ_AUTHORISATION','CONDITIONAL','NO_RESTRICTION','OUTRO'];
+let zonas = [], camadas = {}, meta = null, marca = null, precisao = null;
+let visiveis = lerJSON('zu_filtros', {PROHIBITED:1,REQ_AUTHORISATION:1,CONDITIONAL:1,NO_RESTRICTION:0,OUTRO:1});
+
+function lerJSON(k, d){ try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch(e){ return d; } }
+function gravar(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+
+/* ---------- mapa ---------- */
+const vista = lerJSON('zu_vista', {c:[41.55,-8.42], z:11});
+const map = L.map('map', {zoomControl:false, preferCanvas:true}).setView(vista.c, vista.z);
+L.control.zoom({position:'bottomright'}).addTo(map);
+const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(map);
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Imagens © Esri'});
+const rend = L.canvas({padding:.5});
+map.on('moveend', () => gravar('zu_vista', {c:[map.getCenter().lat, map.getCenter().lng], z:map.getZoom()}));
+map.on('click', e => verificar(e.latlng.lat, e.latlng.lng, 'Ponto escolhido'));
+
+function ajustarTopo(){ const h = $('topo').offsetHeight; $('map').style.top = h + 'px'; $('sug').style.top = (h + 4) + 'px'; map.invalidateSize(); }
+addEventListener('resize', ajustarTopo); ajustarTopo();
+
+function desenhar(){
+  Object.values(camadas).forEach(l => map.removeLayer(l));
+  camadas = {};
+  ORDEM.slice().reverse().forEach(k => {
+    const cor = C.RESTR[k].cor, g = L.layerGroup();
+    zonas.filter(z => z.restr === k).forEach(z => z.geos.forEach(gx => {
+      const st = {renderer:rend, color:cor, weight:1.5, fillColor:cor, fillOpacity:.18, interactive:false};
+      if (gx.forma.tipo === 'circ') L.circle([gx.forma.lat, gx.forma.lon], Object.assign({radius:gx.forma.raio}, st)).addTo(g);
+      else gx.forma.poligonos.forEach(p => L.polygon(p.map(a => a.map(c => [c[1], c[0]])), st).addTo(g));
+    }));
+    camadas[k] = g;
+    if (visiveis[k]) g.addTo(map);
+  });
+  if (marca) marca.bringToFront();
+}
+
+/* ---------- verificação ---------- */
+function limTxt(l){
+  const f = (v, r) => v === null ? '—' : `${v} ${l.unidade}${r ? ' ' + r : ''}${l.unidade === 'ft' ? ` (${Math.round(v * .3048)} m)` : ''}`;
+  return `${f(l.inf, l.infRef)} a ${f(l.sup, l.supRef)}`;
+}
+function verificar(lat, lon, titulo, acc){
+  if (marca) map.removeLayer(marca);
+  if (precisao) { map.removeLayer(precisao); precisao = null; }
+  marca = L.circleMarker([lat, lon], {radius:9, color:'#fff', weight:3, fillColor:'#0a5cff', fillOpacity:1}).addTo(map);
+  if (acc) precisao = L.circle([lat, lon], {radius:acc, color:'#0a5cff', weight:1, fillOpacity:.08, interactive:false}).addTo(map);
+  const r = C.zonasNoPonto(zonas, lat, lon);
+  $('pTit').textContent = titulo;
+  let h = '';
+  if (!zonas.length) {
+    h = `<div class="veredito" style="background:#5b6b7d"><b>Sem dados</b><span>Importe o ficheiro ED-269 da ANAC em «Camadas e dados».</span></div>`;
+  } else if (!r.length) {
+    h = `<div class="veredito" style="background:#2a9d5b"><b>Fora de zonas geográficas</b><span>Valem as regras gerais da categoria aberta (máx. 120 m).</span></div>`;
+  } else {
+    const pior = C.RESTR[r[0].zona.restr];
+    h = `<div class="veredito" style="background:${pior.cor}"><b>${esc(pior.label)}</b><span>${r.length} zona${r.length > 1 ? 's' : ''} neste ponto</span></div>`;
+  }
+  h += `<p class="coord">${lat.toFixed(5)}, ${lon.toFixed(5)}${acc ? ` · precisão GPS ±${Math.round(acc)} m` : ''}</p>`;
+  h += r.map(({zona:z, geos}) => {
+    const R = C.RESTR[z.restr];
+    const linhas = [
+      ['Altitudes', geos.map(g => limTxt(g.lim)).join('<br>')],
+      ['Motivo', esc([z.motivo, z.outroMotivo].filter(Boolean).join(' — '))],
+      ['Condições', esc(z.condicoes)],
+      ['Mensagem', esc(z.mensagem)],
+      ['Validade', esc(z.aplic)],
+      ['Isenção', esc(z.isencao)],
+      ['Tipo', esc(z.tipo)],
+      ['Identificador', esc(z.id)]
+    ].filter(x => x[1]);
+    const aut = z.autoridades.map(a => `<div class="aut"><b>${esc(a.nome || a.servico)}</b>${a.finalidade ? ` · ${esc(a.finalidade)}` : ''}${a.antecedencia ? ` · antecedência ${esc(a.antecedencia)}` : ''}<br>
+      ${a.tel ? `<a href="tel:${esc(a.tel.replace(/\s/g, ''))}">Ligar ${esc(a.tel)}</a>` : ''}
+      ${a.email ? `<a href="mailto:${esc(a.email)}">${esc(a.email)}</a>` : ''}
+      ${a.site ? `<a href="${/^https?:/i.test(a.site) ? esc(a.site) : '#'}" target="_blank" rel="noopener">Site</a>` : ''}</div>`).join('');
+    return `<article class="zona" style="--c:${R.cor}"><h3>${esc(z.nome)}</h3><span class="etq">${esc(R.label)}</span>
+      <dl>${linhas.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${aut}</article>`;
+  }).join('');
+  $('pCorpo').innerHTML = h;
+  $('painel').classList.add('on');
+  $('painel').scrollTop = 0;
+}
+$('pFecha').onclick = () => { $('painel').classList.remove('on'); if (marca) { map.removeLayer(marca); marca = null; } if (precisao) { map.removeLayer(precisao); precisao = null; } };
+
+/* ---------- GPS ---------- */
+$('bGps').onclick = () => {
+  if (!navigator.geolocation) return estado('Este dispositivo não dá a localização.');
+  estado('A obter a posição…');
+  navigator.geolocation.getCurrentPosition(p => {
+    const {latitude:la, longitude:lo, accuracy:ac} = p.coords;
+    map.setView([la, lo], Math.max(map.getZoom(), 14));
+    verificar(la, lo, 'A minha posição', ac);
+    mostrarMeta();
+  }, err => estado(err.code === 1 ? 'Sem autorização de localização. No iPhone: Definições › Privacidade › Localização › Safari.' : 'Não foi possível obter a posição.'),
+  {enableHighAccuracy:true, timeout:15000, maximumAge:10000});
+};
+
+/* ---------- pesquisa (Nominatim, OpenStreetMap) ---------- */
+let tq = null;
+$('q').addEventListener('input', () => { clearTimeout(tq); const v = $('q').value.trim(); if (v.length < 3) { $('sug').style.display = 'none'; return; } tq = setTimeout(() => procurar(v), 450); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tq); procurar($('q').value.trim()); } });
+async function procurar(v){
+  const m = v.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) { const la = +m[1], lo = +m[2]; $('sug').style.display = 'none'; map.setView([la, lo], 14); verificar(la, lo, 'Coordenadas'); return; }
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=pt&accept-language=pt&q=' + encodeURIComponent(v));
+    const d = await r.json();
+    const s = $('sug');
+    s.innerHTML = d.length ? d.map((x, i) => `<button data-i="${i}">${esc(x.display_name)}</button>`).join('') : '<button disabled>Sem resultados</button>';
+    s.style.display = 'block';
+    s.querySelectorAll('button[data-i]').forEach(b => b.onclick = () => {
+      const x = d[+b.dataset.i]; s.style.display = 'none'; $('q').blur();
+      map.setView([+x.lat, +x.lon], 14); verificar(+x.lat, +x.lon, x.display_name.split(',')[0]);
+    });
+  } catch(e) { estado('Pesquisa indisponível sem rede. Pode escrever coordenadas: 41.55, -8.42'); }
+}
+
+/* ---------- camadas ---------- */
+function filtrosUI(){
+  const cont = {}; zonas.forEach(z => cont[z.restr] = (cont[z.restr] || 0) + 1);
+  $('filtros').innerHTML = ORDEM.filter(k => k !== 'OUTRO' || cont.OUTRO).map(k =>
+    `<label class="filtro"><input type="checkbox" id="f_${k}" ${visiveis[k] ? 'checked' : ''}><span class="sw" style="--c:${C.RESTR[k].cor}"></span>${C.RESTR[k].label}<small>${cont[k] || 0}</small></label>`).join('');
+  ORDEM.forEach(k => { const el = $('f_' + k); if (el) el.onchange = () => { visiveis[k] = el.checked ? 1 : 0; gravar('zu_filtros', visiveis); if (camadas[k]) el.checked ? camadas[k].addTo(map) : map.removeLayer(camadas[k]); }; });
+}
+$('bCam').onclick = () => { filtrosUI(); $('cam').classList.add('on'); };
+$('camFecha').onclick = () => $('cam').classList.remove('on');
+$('cam').onclick = e => { if (e.target.id === 'cam') $('cam').classList.remove('on'); };
+$('fSat').checked = lerJSON('zu_sat', false);
+function base(){ if ($('fSat').checked) { map.removeLayer(osm); sat.addTo(map); } else { map.removeLayer(sat); osm.addTo(map); } gravar('zu_sat', $('fSat').checked); }
+$('fSat').onchange = base; base();
+
+/* ---------- dados (IndexedDB) ---------- */
+function idb(){ return new Promise((ok, ko) => { const r = indexedDB.open('zonas-uas', 1); r.onupgradeneeded = () => r.result.createObjectStore('d'); r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); }); }
+async function idbGet(k){ const db = await idb(); return new Promise(ok => { const q = db.transaction('d').objectStore('d').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); }
+async function idbSet(k, v){ const db = await idb(); return new Promise((ok, ko) => { const t = db.transaction('d', 'readwrite'); v === undefined ? t.objectStore('d').delete(k) : t.objectStore('d').put(v, k); t.oncomplete = ok; t.onerror = () => ko(t.error); }); }
+
+function estado(t){ $('estado').textContent = t; ajustarTopo(); }
+function mostrarMeta(){
+  if (!meta) { estado('Sem dados. Toque no botão das camadas para importar o ficheiro da ANAC.'); $('info').textContent = 'Sem dados carregados.'; return; }
+  const d = new Date(meta.quando).toLocaleDateString('pt-PT');
+  const dias = Math.floor((Date.now() - meta.quando) / 864e5);
+  const t = `${zonas.length} zonas · ${meta.origem} · ${d}${dias > 30 ? ' · dados com mais de 30 dias, convém atualizar' : ''}`;
+  estado(t); $('info').textContent = `${meta.nome} — ${t}`;
+}
+function usar(texto, m){
+  const z = C.lerZonas(texto);
+  if (!z.length) throw new Error('O ficheiro não tem zonas reconhecidas (ED-269, ED-318 ou GeoJSON).');
+  zonas = z; meta = m; desenhar(); mostrarMeta();
+}
+$('bImp').onclick = () => $('ficheiro').click();
+$('ficheiro').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const texto = await f.text();
+    const m = {nome:f.name, origem:'importado', quando:Date.now()};
+    usar(texto, m);
+    await idbSet('zonas', {texto, meta:m}).catch(() => {});
+    $('cam').classList.remove('on');
+    const g = L.featureGroup(Object.values(camadas)); try { map.fitBounds(g.getBounds()); } catch(_) {}
+  } catch(err) { $('info').textContent = 'Erro: ' + err.message; }
+  e.target.value = '';
+};
+$('bLimpa').onclick = async () => { await idbSet('zonas').catch(() => {}); zonas = []; meta = null; desenhar(); await carregar(); filtrosUI(); };
+
+async function carregar(){
+  try { const s = await idbGet('zonas'); if (s && s.texto) { usar(s.texto, s.meta); return; } } catch(e) {}
+  try {
+    const r = await fetch('zonas.json', {cache:'no-cache'});
+    if (r.ok) { const lm = r.headers.get('last-modified'); usar(await r.text(), {nome:'zonas.json', origem:'do site', quando:lm ? Date.parse(lm) : Date.now()}); return; }
+  } catch(e) {}
+  mostrarMeta();
+}
+carregar();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
